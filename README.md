@@ -4,7 +4,7 @@ An async, `no_std` Rust driver for the STMicroelectronics **LSM6DSO**
 6-axis IMU.
 
 This driver uses [`device-driver`](https://github.com/diondokter/device-driver).
-This makes it possible to describe the register map declaratively in [`lsm6dso.ddsl`](lsm6dso.ddsl)
+This makes it possible to describe the register map declaratively in [`device.ddsl`](device.ddsl)
 and generate the typed register access functions at build time.
 
 ## Usage sketch
