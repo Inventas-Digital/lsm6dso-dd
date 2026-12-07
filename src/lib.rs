@@ -14,9 +14,10 @@ macro_rules! debug {
 }
 
 use device_driver;
-use device_driver::Block;
-use device_driver::FieldsetMetadata;
-use device_driver::RegisterInterfaceBase;
+use device_driver::{
+    AsyncBufferInterface, AsyncRegisterInterface, Block, BufferInterfaceBase, FieldsetMetadata,
+    RegisterInterfaceBase,
+};
 use embedded_hal_async;
 
 #[cfg(feature = "defmt")]
@@ -520,16 +521,12 @@ impl<I2c: embedded_hal_async::i2c::I2c> Lsm6dso<I2c> {
     }
 }
 
-impl<I2c: embedded_hal_async::i2c::I2c> device_driver::BufferInterfaceBase
-    for DeviceInterface<I2c>
-{
+impl<I2c: embedded_hal_async::i2c::I2c> BufferInterfaceBase for DeviceInterface<I2c> {
     type Error = Lsm6dsoError<I2c::Error>;
     type AddressType = u8;
 }
 
-impl<I2c: embedded_hal_async::i2c::I2c> device_driver::AsyncBufferInterface
-    for DeviceInterface<I2c>
-{
+impl<I2c: embedded_hal_async::i2c::I2c> AsyncBufferInterface for DeviceInterface<I2c> {
     async fn read(&mut self, address: u8, buf: &mut [u8]) -> Result<usize, Self::Error> {
         self.i2c
             .write_read(self.addr, &[address], buf)
@@ -556,9 +553,7 @@ impl<I2c: embedded_hal_async::i2c::I2c> RegisterInterfaceBase for DeviceInterfac
     type Error = Lsm6dsoError<I2c::Error>;
 }
 
-impl<I2c: embedded_hal_async::i2c::I2c> device_driver::AsyncRegisterInterface
-    for DeviceInterface<I2c>
-{
+impl<I2c: embedded_hal_async::i2c::I2c> AsyncRegisterInterface for DeviceInterface<I2c> {
     async fn write_register(
         &mut self,
         address: Self::AddressType,
