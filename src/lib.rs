@@ -501,23 +501,11 @@ impl<I2c: embedded_hal_async::i2c::I2c> Lsm6dso<I2c> {
         }
 
         self.with_shub_reg_access(async |imu| {
-            let shub_first_addr = imu.device.sensor_hub_1().address();
-            imu.device
-                .interface
-                .i2c
-                .write_read(
-                    imu.device.interface.addr,
-                    &[shub_first_addr + read_offset],
-                    &mut buf[..N],
-                )
-                .await
-                .map_err(|e| Lsm6dsoError::I2c(e))?;
-
+            let addr = imu.device.sensor_hub_1().address() + read_offset;
+            imu.device.interface.read(addr, buf).await?;
             Ok(())
         })
-        .await?;
-
-        Ok(())
+        .await
     }
 }
 
