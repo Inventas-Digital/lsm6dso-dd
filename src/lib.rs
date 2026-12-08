@@ -568,148 +568,154 @@ impl<I2c: embedded_hal_async::i2c::I2c> AsyncRegisterInterface for I2cInterface<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use embedded_hal_async::i2c::Operation;
 
-    #[derive(Debug)]
-    enum I2cError {}
+    mod i2c {
+        use super::*;
+        use embedded_hal_async::i2c::Operation;
 
-    impl embedded_hal_async::i2c::Error for I2cError {
-        fn kind(&self) -> embedded_hal_async::i2c::ErrorKind {
-            embedded_hal_async::i2c::ErrorKind::Other
-        }
-    }
+        #[derive(Debug)]
+        enum I2cError {}
 
-    struct I2cMock {
-        log: Vec<String>,
-        responses: std::collections::VecDeque<Vec<u8>>,
-    }
-
-    impl I2cMock {
-        fn new() -> Self {
-            Self {
-                log: Vec::new(),
-                responses: std::collections::VecDeque::new(),
+        impl embedded_hal_async::i2c::Error for I2cError {
+            fn kind(&self) -> embedded_hal_async::i2c::ErrorKind {
+                embedded_hal_async::i2c::ErrorKind::Other
             }
         }
 
-        fn push_response(&mut self, data: impl Into<Vec<u8>>) {
-            self.responses.push_back(data.into());
+        struct I2cMock {
+            log: Vec<String>,
+            responses: std::collections::VecDeque<Vec<u8>>,
         }
-    }
 
-    impl embedded_hal_async::i2c::ErrorType for I2cMock {
-        type Error = I2cError;
-    }
-
-    impl embedded_hal_async::i2c::I2c for I2cMock {
-        async fn transaction(
-            &mut self,
-            address: u8,
-            operations: &mut [Operation<'_>],
-        ) -> Result<(), Self::Error> {
-            for op in operations.iter_mut() {
-                match op {
-                    Operation::Write(data) => {
-                        let entry = format!("write  addr={:#04x} data={:02x?}", address, data);
-                        self.log.push(entry);
-                    }
-                    Operation::Read(data) => {
-                        if let Some(response) = self.responses.pop_front() {
-                            let len = data.len().min(response.len());
-                            data[..len].copy_from_slice(&response[..len]);
-                        }
-                        let entry =
-                            format!("read   addr={:#04x} data={:02x?}", address, &data as &[u8]);
-                        self.log.push(entry);
-                    }
+        impl I2cMock {
+            fn new() -> Self {
+                Self {
+                    log: Vec::new(),
+                    responses: std::collections::VecDeque::new(),
                 }
             }
-            Ok(())
-        }
-    }
 
-    #[test]
-    fn test_drain_fifo() {
-        pollster::block_on(async {
-            const FIFO_WORDS: u16 = 256;
-            let mut mock = I2cMock::new();
-            mock.push_response([0x00, 0x01]);
-            let entry = [0x08, 0x64, 0x00, 0xC8, 0x00, 0x2C, 0x01];
-            let mut fifo_response = Vec::with_capacity(FIFO_WORDS as usize * 7);
-            for _ in 0..FIFO_WORDS {
-                fifo_response.extend_from_slice(&entry);
+            fn push_response(&mut self, data: impl Into<Vec<u8>>) {
+                self.responses.push_back(data.into());
             }
-            mock.push_response(fifo_response);
-            let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
-            let mut buf = [0u8; FIFO_WORDS as usize * 7];
-            let count = lsm6dso.drain_fifo(&mut buf).await.unwrap();
+        }
 
-            assert_eq!(count, FIFO_WORDS);
-        });
-    }
+        impl embedded_hal_async::i2c::ErrorType for I2cMock {
+            type Error = I2cError;
+        }
 
-    #[test]
-    fn test_read_who_am_i() {
-        pollster::block_on(async {
-            let mut mock = I2cMock::new();
-            const WHO_AM_I_RESPONSE: [u8; 1] = [0x6C];
-            mock.push_response(&WHO_AM_I_RESPONSE);
-            let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
-            let result = lsm6dso.read_who_am_i().await.unwrap();
-            assert_eq!(result, WHO_AM_I_RESPONSE);
-        });
-    }
+        impl embedded_hal_async::i2c::I2c for I2cMock {
+            async fn transaction(
+                &mut self,
+                address: u8,
+                operations: &mut [Operation<'_>],
+            ) -> Result<(), Self::Error> {
+                for op in operations.iter_mut() {
+                    match op {
+                        Operation::Write(data) => {
+                            let entry = format!("write  addr={:#04x} data={:02x?}", address, data);
+                            self.log.push(entry);
+                        }
+                        Operation::Read(data) => {
+                            if let Some(response) = self.responses.pop_front() {
+                                let len = data.len().min(response.len());
+                                data[..len].copy_from_slice(&response[..len]);
+                            }
+                            let entry = format!(
+                                "read   addr={:#04x} data={:02x?}",
+                                address, &data as &[u8]
+                            );
+                            self.log.push(entry);
+                        }
+                    }
+                }
+                Ok(())
+            }
+        }
 
-    #[test]
-    fn test_set_acc_full_scale() {
-        pollster::block_on(async {
-            const CTRL1_XL: u8 = 0x10;
-            let mut mock = I2cMock::new();
-            // Value returned for the read phase of the read-modify-write.
-            mock.push_response([0x00]);
+        #[test]
+        fn test_drain_fifo() {
+            pollster::block_on(async {
+                const FIFO_WORDS: u16 = 256;
+                let mut mock = I2cMock::new();
+                mock.push_response([0x00, 0x01]);
+                let entry = [0x08, 0x64, 0x00, 0xC8, 0x00, 0x2C, 0x01];
+                let mut fifo_response = Vec::with_capacity(FIFO_WORDS as usize * 7);
+                for _ in 0..FIFO_WORDS {
+                    fifo_response.extend_from_slice(&entry);
+                }
+                mock.push_response(fifo_response);
+                let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
+                let mut buf = [0u8; FIFO_WORDS as usize * 7];
+                let count = lsm6dso.drain_fifo(&mut buf).await.unwrap();
 
-            let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
-            lsm6dso
-                .set_acc_full_scale(AccelFullScale::Scale4G)
-                .await
-                .unwrap();
+                assert_eq!(count, FIFO_WORDS);
+            });
+        }
 
-            let log = &lsm6dso.device.interface.i2c.log;
-            assert_eq!(
-                log,
-                &[
-                    format!("write  addr=0x6a data=[{CTRL1_XL:02x}]"),
-                    "read   addr=0x6a data=[00]".to_string(),
-                    "write  addr=0x6a data=[10, 08]".to_string(),
-                ],
-            );
-        });
-    }
+        #[test]
+        fn test_read_who_am_i() {
+            pollster::block_on(async {
+                let mut mock = I2cMock::new();
+                const WHO_AM_I_RESPONSE: [u8; 1] = [0x6C];
+                mock.push_response(&WHO_AM_I_RESPONSE);
+                let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
+                let result = lsm6dso.read_who_am_i().await.unwrap();
+                assert_eq!(result, WHO_AM_I_RESPONSE);
+            });
+        }
 
-    #[test]
-    fn test_configure_sensor_hub_writes_full_block() {
-        pollster::block_on(async {
-            let mut mock = I2cMock::new();
-            mock.push_response([0x00]);
+        #[test]
+        fn test_set_acc_full_scale() {
+            pollster::block_on(async {
+                const CTRL1_XL: u8 = 0x10;
+                let mut mock = I2cMock::new();
+                // Value returned for the read phase of the read-modify-write.
+                mock.push_response([0x00]);
 
-            let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
-            let slaves = [SensorHubSlave {
-                address: 0x1E,
-                register: 0x28,
-                num_reads: 6,
-                batch: true,
-            }];
-            lsm6dso
-                .configure_sensor_hub(&slaves, ShubOdr::Rate104Hz)
-                .await
-                .unwrap();
+                let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
+                lsm6dso
+                    .set_acc_full_scale(AccelFullScale::Scale4G)
+                    .await
+                    .unwrap();
 
-            let log = &lsm6dso.device.interface.i2c.log;
-            assert!(
-                log.iter().any(|e| e
-                    == "write  addr=0x6a data=[15, 3d, 28, 0e, 00, 00, 00, 00, 00, 00, 00, 00, 00]"),
-                "expected full 12-byte SLV block write; log was:\n{log:#?}",
-            );
-        });
+                let log = &lsm6dso.device.interface.i2c.log;
+                assert_eq!(
+                    log,
+                    &[
+                        format!("write  addr=0x6a data=[{CTRL1_XL:02x}]"),
+                        "read   addr=0x6a data=[00]".to_string(),
+                        "write  addr=0x6a data=[10, 08]".to_string(),
+                    ],
+                );
+            });
+        }
+
+        #[test]
+        fn test_configure_sensor_hub_writes_full_block() {
+            pollster::block_on(async {
+                let mut mock = I2cMock::new();
+                mock.push_response([0x00]);
+
+                let mut lsm6dso = Lsm6dso::new_i2c(mock, 0x6A);
+                let slaves = [SensorHubSlave {
+                    address: 0x1E,
+                    register: 0x28,
+                    num_reads: 6,
+                    batch: true,
+                }];
+                lsm6dso
+                    .configure_sensor_hub(&slaves, ShubOdr::Rate104Hz)
+                    .await
+                    .unwrap();
+
+                let log = &lsm6dso.device.interface.i2c.log;
+                assert!(
+                    log.iter().any(|e| e
+                        == "write  addr=0x6a data=[15, 3d, 28, 0e, 00, 00, 00, 00, 00, 00, 00, 00, 00]"),
+                    "expected full 12-byte SLV block write; log was:\n{log:#?}",
+                );
+            });
+        }
     }
 }
